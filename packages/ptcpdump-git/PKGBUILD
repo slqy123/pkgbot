@@ -1,6 +1,6 @@
 pkgname=ptcpdump-git
 _pkgname=ptcpdump
-pkgver=0.37.2.r5.g23666c1
+pkgver=0.38.0.r0.gc6b09ec
 pkgrel=1
 pkgdesc="Packet capture tool with process awareness (git version)"
 arch=('x86_64' 'aarch64')
