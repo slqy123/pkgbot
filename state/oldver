@@ -30,20 +30,20 @@
       "url": "https://github.com/ValveSoftware/gamescope/releases/tag/3.16.31"
     },
     "mpd-git": {
-      "version": "1caab1851c205950ceddd0fbbb648eebc6a20051",
-      "revision": "1caab1851c205950ceddd0fbbb648eebc6a20051"
+      "version": "a5906e825b576f2c5bd6eb20b96a27072dc42197",
+      "revision": "a5906e825b576f2c5bd6eb20b96a27072dc42197"
     },
     "mpd-mpris-git": {
       "version": "a6f41440505eb5c41ae3acbfdd9c489e822bfa33",
       "revision": "a6f41440505eb5c41ae3acbfdd9c489e822bfa33"
     },
     "ptcpdump-git": {
-      "version": "23666c1e3557e399194e835a0c2e06bc3de44e9f",
-      "revision": "23666c1e3557e399194e835a0c2e06bc3de44e9f"
+      "version": "c6b09ecf8a88a63f5c038c0bdfae5bf52d25b22e",
+      "revision": "c6b09ecf8a88a63f5c038c0bdfae5bf52d25b22e"
     },
     "waybar-git": {
-      "version": "c17917c238def53b4f40e9919a2e0a555ed1df87",
-      "revision": "c17917c238def53b4f40e9919a2e0a555ed1df87"
+      "version": "5d6dffef7c7a56722769937641424e60bfd994b7",
+      "revision": "5d6dffef7c7a56722769937641424e60bfd994b7"
     }
   }
 }
