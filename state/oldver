@@ -30,8 +30,8 @@
       "url": "https://github.com/ValveSoftware/gamescope/releases/tag/3.16.31"
     },
     "mpd-git": {
-      "version": "a5906e825b576f2c5bd6eb20b96a27072dc42197",
-      "revision": "a5906e825b576f2c5bd6eb20b96a27072dc42197"
+      "version": "d3269370cca47c803a5519aec21aefcdc833b25a",
+      "revision": "d3269370cca47c803a5519aec21aefcdc833b25a"
     },
     "mpd-mpris-git": {
       "version": "a6f41440505eb5c41ae3acbfdd9c489e822bfa33",
