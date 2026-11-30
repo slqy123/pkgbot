@@ -1,6 +1,6 @@
 pkgbase = mpd-git
 	pkgdesc = Flexible, powerful, server-side application for playing music
-	pkgver = 0.24.20.r559.ga5906e825
+	pkgver = 0.24.20.r560.gd3269370c
 	pkgrel = 1
 	url = https://www.musicpd.org/
 	arch = x86_64
