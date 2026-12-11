@@ -20,13 +20,6 @@ VCS_SUFFIXES = ('-git', '-hg', '-svn', '-bzr')
 
 
 @dataclass
-class WatchSource:
-  git: str
-  branch: str | None
-  events: tuple[str, ...]
-
-
-@dataclass
 class Package:
   pkgbase: str
   path: Path
@@ -34,38 +27,6 @@ class Package:
   update_on: list[dict] = field(default_factory=list)
   repo_depends: list[str] = field(default_factory=list)
   enabled: bool = True
-  watch_on: list[WatchSource] = field(default_factory=list)
-
-
-def _load_watch_sources(pkgbase: str, entries: object) -> list[WatchSource]:
-  if not isinstance(entries, list):
-    raise ValueError(f'{pkgbase}: watch_on must be a list')
-
-  sources = []
-  seen = set()
-  for index, entry in enumerate(entries, 1):
-    where = f'{pkgbase}: watch_on entry {index}'
-    if not isinstance(entry, dict) or entry.keys() - {'git', 'branch', 'events'}:
-      raise ValueError(f'{where} must contain git, events, and optionally branch')
-    git = entry.get('git')
-    if not isinstance(git, str) or not git.strip():
-      raise ValueError(f'{where} requires a Git repository URL')
-    branch = entry.get('branch')
-    if branch is not None and (not isinstance(branch, str) or not branch.strip()):
-      raise ValueError(f'{where} branch must be a non-empty string')
-    events = entry.get('events')
-    if not isinstance(events, list) or not events or any(
-      event not in ('commit', 'tag') for event in events
-    ) or len(set(events)) != len(events):
-      raise ValueError(f'{where} events must list commit, tag, or both')
-    if 'commit' in events and branch is None:
-      raise ValueError(f'{where} requires a branch for commit updates')
-    key = (git, branch)
-    if key in seen:
-      raise ValueError(f'{where} duplicates a Git repository and branch')
-    seen.add(key)
-    sources.append(WatchSource(git, branch, tuple(events)))
-  return sources
 
 
 def load_package(pkgbase: str) -> Package:
@@ -96,15 +57,6 @@ def load_package(pkgbase: str) -> Package:
   if strategy != 'none' and not update_on:
     raise ValueError(f'{pkgbase}: update_on is required for strategy {strategy!r}')
 
-  watch_on = []
-  watch_path = path / 'watch.yaml'
-  if watch_path.exists():
-    with watch_path.open() as f:
-      watch_conf = yaml.safe_load(f)
-    if not isinstance(watch_conf, dict) or set(watch_conf) != {'watch_on'}:
-      raise ValueError(f'{pkgbase}: watch.yaml must contain watch_on')
-    watch_on = _load_watch_sources(pkgbase, watch_conf['watch_on'])
-
   return Package(
     pkgbase = pkgbase,
     path = path,
@@ -112,7 +64,6 @@ def load_package(pkgbase: str) -> Package:
     update_on = update_on,
     repo_depends = list(conf.get('repo_depends') or []),
     enabled = enabled,
-    watch_on = watch_on,
   )
 
 

@@ -3,15 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
-from pathlib import Path
 
-from .config import DETECT_OUTPUTS, NEWVER, STATE_DIR, load_packages
+from .config import DETECT_OUTPUTS, NEWVER, load_packages
 from .detect import detect
 from .publish import publish, take
 from .update import AUR_URL
-from .watch import watch
 
 
 def cmd_detect(args: argparse.Namespace) -> None:
@@ -37,13 +34,6 @@ def cmd_take(args: argparse.Namespace) -> None:
 
 def cmd_publish(args: argparse.Namespace) -> None:
   publish(args.work, args.artifacts, args.repo, args.release_tag, args.gh_repo, args.debug)
-
-
-def cmd_watch(args: argparse.Namespace) -> None:
-  try:
-    watch(load_packages(), args.state, args.dry_run)
-  except (KeyError, OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
-    raise SystemExit(f'pkgbot watch: {error}') from error
 
 
 def cmd_check(_args: argparse.Namespace) -> None:
@@ -79,11 +69,6 @@ def main(argv: list[str] | None = None) -> None:
   p.add_argument('--gh-repo', default=os.environ.get('GITHUB_REPOSITORY'))
   p.add_argument('--debug', action='store_true')
   p.set_defaults(func=cmd_publish)
-
-  p = sub.add_parser('watch', help='check upstream branches and tags for notifications')
-  p.add_argument('--state', type=Path, default=STATE_DIR / 'watch.json')
-  p.add_argument('--dry-run', action='store_true')
-  p.set_defaults(func=cmd_watch)
 
   p = sub.add_parser('check', help='validate package configuration')
   p.set_defaults(func=cmd_check)
