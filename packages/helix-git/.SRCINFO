@@ -1,0 +1,20 @@
+pkgbase = helix-git
+	pkgdesc = Modal terminal editor with Tree-sitter and LSP support, sitiyou fork
+	pkgver = 25.07.r1098.g5b4f1aa7a
+	pkgrel = 1
+	url = https://github.com/sitiyou/helix
+	arch = x86_64
+	license = MPL-2.0
+	makedepends = git
+	makedepends = rust
+	depends = glibc
+	depends = hicolor-icon-theme
+	depends = libgcc
+	depends = libstdc++
+	provides = helix
+	conflicts = helix
+	options = !lto
+	source = helix::git+https://github.com/sitiyou/helix.git#branch=master
+	sha256sums = SKIP
+
+pkgname = helix-git

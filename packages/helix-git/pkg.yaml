@@ -1,0 +1,6 @@
+strategy: vcs
+update_on:
+  - source: git
+    git: https://github.com/sitiyou/helix.git
+    branch: master
+    use_commit: true

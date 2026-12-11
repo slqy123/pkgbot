@@ -1,0 +1,81 @@
+# Maintainer: sitiyou
+
+pkgname=helix-git
+pkgver=25.07.r1098.g5b4f1aa7a
+pkgrel=1
+pkgdesc='Modal terminal editor with Tree-sitter and LSP support, sitiyou fork'
+arch=(x86_64)
+url='https://github.com/sitiyou/helix'
+license=(MPL-2.0)
+depends=(glibc hicolor-icon-theme libgcc libstdc++)
+makedepends=(git rust)
+provides=(helix)
+conflicts=(helix)
+options=(!lto)
+source=("helix::git+$url.git#branch=master")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$srcdir/helix"
+  local description
+  description=$(git describe --long --tags --match '[0-9][0-9].[0-9][0-9]*' --abbrev=9) || return
+  printf '%s\n' "$description" | sed -E 's/-([0-9]+)-g/.r\1.g/; s/-/./g'
+}
+
+prepare() {
+  cd "$srcdir/helix"
+  cargo fetch --locked --target "$CARCH-unknown-linux-gnu"
+}
+
+build() {
+  cd "$srcdir/helix"
+  local debug_src="${DBGSRCDIR:-/usr/src/debug}/$pkgbase"
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=$debug_src"
+  export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$srcdir=$debug_src"
+  export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$srcdir=$debug_src -Wl,--as-needed"
+  export HELIX_DEFAULT_RUNTIME=/usr/lib/helix/runtime
+  export XDG_CONFIG_HOME="$srcdir/xdg-config"
+  export XDG_CACHE_HOME="$srcdir/xdg-cache"
+  unset HELIX_RUNTIME HELIX_DISABLE_AUTO_GRAMMAR_BUILD
+  cargo build --frozen --release --target-dir target --package helix-term
+}
+
+check() {
+  cd "$srcdir/helix"
+  export HELIX_RUNTIME="$PWD/runtime"
+  export HELIX_DISABLE_AUTO_GRAMMAR_BUILD=1
+  test -s runtime/grammars/javascript.so
+  cargo run --frozen --release --target-dir target --package xtask -- query-check javascript
+}
+
+package() {
+  cd "$srcdir/helix"
+  local runtime_dir="$pkgdir/usr/lib/helix/runtime"
+
+  install -Dm755 target/release/hx "$pkgdir/usr/lib/helix/hx"
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/helix/hx "$pkgdir/usr/bin/hx"
+  ln -s ../lib/helix/hx "$pkgdir/usr/bin/helix"
+
+  install -Dm644 runtime/tutor "$runtime_dir/tutor"
+  install -Dm755 -t "$runtime_dir/grammars" runtime/grammars/*.so
+  cp -a runtime/queries runtime/themes "$runtime_dir/"
+
+  install -Dm644 contrib/completion/hx.bash "$pkgdir/usr/share/bash-completion/completions/hx"
+  install -Dm644 contrib/completion/hx.fish "$pkgdir/usr/share/fish/vendor_completions.d/hx.fish"
+  install -Dm644 contrib/completion/hx.zsh "$pkgdir/usr/share/zsh/site-functions/_hx"
+  sed -e 's/\bhx\b/helix/g' -e 's/_hx/_helix/g' contrib/completion/hx.bash \
+    > "$pkgdir/usr/share/bash-completion/completions/helix"
+  sed -e 's/\bhx\b/helix/g' -e 's/_hx/_helix/g' contrib/completion/hx.fish \
+    > "$pkgdir/usr/share/fish/vendor_completions.d/helix.fish"
+  sed -e 's/\bhx\b/helix/g' -e 's/_hx/_helix/g' contrib/completion/hx.zsh \
+    > "$pkgdir/usr/share/zsh/site-functions/_helix"
+  # Bash and Fish source these files during completion.
+  sed -i '1{/^#!/d;}' "$pkgdir/usr/share/bash-completion/completions/"{hx,helix} \
+    "$pkgdir/usr/share/fish/vendor_completions.d/"{hx,helix}.fish
+  install -Dm644 contrib/Helix.desktop "$pkgdir/usr/share/applications/Helix.desktop"
+  install -Dm644 contrib/Helix.appdata.xml "$pkgdir/usr/share/metainfo/Helix.appdata.xml"
+  install -Dm644 contrib/helix.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/helix.png"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
