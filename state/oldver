@@ -29,6 +29,11 @@
       "revision": "f6916aacdecb4476f05746fef4dc49a650c28f05",
       "url": "https://github.com/ValveSoftware/gamescope/releases/tag/3.16.31"
     },
+    "helix-git": {
+      "version": "5b4f1aa7a1613cb500349e86708c9672b5731401",
+      "gitref": "refs/heads/master",
+      "revision": "5b4f1aa7a1613cb500349e86708c9672b5731401"
+    },
     "mpd-git": {
       "version": "e794bdb7a287f5bb0e47d02f452cdc51a570aae7",
       "revision": "e794bdb7a287f5bb0e47d02f452cdc51a570aae7"
