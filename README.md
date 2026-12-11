@@ -93,6 +93,49 @@ are retained. Remove the setting or set `enabled: true` to re-enable it.
 Optional `repo_depends` lists other packages in this repository that must be
 available when building.
 
+## Upstream notifications
+
+Add `packages/<pkgbase>/watch.yaml` to monitor a Git repository separately
+from the package's build source.
+
+```yaml
+watch_on:
+  - git: https://github.com/helix-editor/helix.git
+    branch: master
+    events: [tag, commit]
+```
+
+`commit` requires a branch and reports changes to its tip. `tag` reports new
+tag names, including tags on release branches. A poll groups changes into one
+email. The first successful poll records the current refs as a baseline without
+sending mail.
+
+Configure the SMTP settings under **Settings → Secrets and variables → Actions**.
+
+| Setting | Store as | Value |
+| --- | --- | --- |
+| `WATCH_SMTP_HOST` | Variable | SMTP server host name |
+| `WATCH_SMTP_MODE` | Variable | `ssl` (default) or `starttls` |
+| `WATCH_SMTP_PORT` | Variable | Optional port override. Defaults to `465` for `ssl` and `587` for `starttls` |
+| `WATCH_SMTP_USER` | Secret | SMTP username for an authenticated relay |
+| `WATCH_SMTP_PASSWORD` | Secret | SMTP password for an authenticated relay |
+| `WATCH_MAIL_FROM` | Secret | Sender address accepted by your mail provider |
+| `WATCH_MAIL_TO` | Secret | Email address that receives the digest |
+
+For [Resend SMTP](https://resend.com/changelog/smtp-service), set the host to
+`smtp.resend.com`, use the defaults for mode and port, set the username to
+`resend`, and save a Resend API key with sending access as the SMTP password.
+Use a sender address on a domain verified in Resend.
+
+Polls run daily at 01:43 UTC and can also be started by dispatching the
+upstream watch workflow. It records the most recent refs in `state/watch.json`
+after the SMTP server accepts the email. Failed queries or rejected emails keep
+the previous state for the next poll.
+
+Run `python -m pkgbot watch --dry-run` to check the upstreams and preview changes
+locally without sending mail or saving state. Pass `--state PATH` to compare
+against a different baseline.
+
 ## GPG signing key
 
 Every package and the repository database are signed. Create a dedicated,
@@ -171,3 +214,4 @@ bash scripts/build.sh <pkgbase>               # build in the current environment
 - `update.yml` — scheduled (daily) and manual version check, matrix build, and
   publish to the fixed-tag Release.
 - `check.yml` — validates package configuration on pull requests.
+- `watch.yml` — watches upstream Git branches and tags and emails an SMTP digest.

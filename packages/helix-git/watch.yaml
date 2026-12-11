@@ -1,0 +1,4 @@
+watch_on:
+  - git: https://github.com/helix-editor/helix.git
+    branch: master
+    events: [tag, commit]

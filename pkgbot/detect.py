@@ -104,7 +104,8 @@ def _changed_packages(rev: str) -> set[str]:
   if not rev or set(rev) == {'0'}:
     rev = EMPTY_TREE
   out = subprocess.run(
-    ['git', 'diff', '--name-only', rev, 'HEAD', '--', 'packages'],
+    ['git', 'diff', '--name-only', rev, 'HEAD', '--', 'packages',
+     ':(exclude,glob)packages/*/watch.yaml'],
     capture_output=True, text=True, check=True,
   ).stdout
   names = set()
