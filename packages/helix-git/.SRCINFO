@@ -1,7 +1,7 @@
 pkgbase = helix-git
 	pkgdesc = Modal terminal editor with Tree-sitter and LSP support, sitiyou fork
 	pkgver = 25.07.r1098.g5b4f1aa7a
-	pkgrel = 2
+	pkgrel = 3
 	url = https://github.com/sitiyou/helix
 	arch = x86_64
 	license = MPL-2.0
