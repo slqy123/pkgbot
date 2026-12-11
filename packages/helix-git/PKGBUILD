@@ -2,7 +2,7 @@
 
 pkgname=helix-git
 pkgver=25.07.r1098.g5b4f1aa7a
-pkgrel=1
+pkgrel=2
 pkgdesc='Modal terminal editor with Tree-sitter and LSP support, sitiyou fork'
 arch=(x86_64)
 url='https://github.com/sitiyou/helix'
