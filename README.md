@@ -93,6 +93,30 @@ are retained. Remove the setting or set `enabled: true` to re-enable it.
 Optional `repo_depends` lists other packages in this repository that must be
 available when building.
 
+## Rebase GitHub forks
+
+List the forks you want to rebase in [rebase.yaml](rebase.yaml). The workflow
+uses each fork's GitHub parent and the two repositories' default branches.
+Use `upstream`, `upstream_branch` or `fork_branch` to override those settings.
+
+Create a repository secret named `REBASE_PAT_<OWNER>` for each fork owner.
+Uppercase the owner and replace hyphens with underscores. For example,
+`sitiyou/helix` uses `REBASE_PAT_SITIYOU`. Scope the PAT to the repositories
+it should update. Rewriting a fork branch requires Contents write permission
+and follows the target repository's branch rules. Changes to workflow files
+may also require Workflows write permission.
+
+Run **Rebase** in the Actions tab with mode `plan` to preview changes to every
+configured fork or one selected `repo`. The summary includes both branch
+heads, the candidate commit, any patch differences, and a plan digest.
+
+To publish a reviewed candidate, run the same workflow with mode `apply`, the
+target `repo`, and the summary's `plan` digest. The workflow recomputes the
+candidate and checks it against the reviewed plan. An explicit push lease
+protects the fork branch if it moves in the meantime. A conflict, a patch that
+becomes empty, or fork-only merge commits require manual review. Replayed
+commits are unsigned.
+
 ## GPG signing key
 
 Every package and the repository database are signed. Create a dedicated,

@@ -1,0 +1,85 @@
+name: Rebase
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview changes or apply a reviewed plan
+        type: choice
+        options: [plan, apply]
+        default: plan
+      repo:
+        description: Filter to one configured owner/repo. Empty previews all forks
+        type: string
+        default: ''
+      plan:
+        description: Reviewed plan digest. Required to apply
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Resolve configured forks
+        id: targets
+        env:
+          REBASE_MODE: ${{ inputs.mode }}
+          REBASE_REPO: ${{ inputs.repo }}
+          REBASE_PLAN: ${{ inputs.plan }}
+        run: |
+          set -euo pipefail
+          if [[ "$REBASE_MODE" == apply && ( -z "$REBASE_REPO" || -z "$REBASE_PLAN" ) ]]; then
+            printf '%s\n' 'Apply requires one configured repo and its reviewed plan digest.' >&2
+            exit 1
+          fi
+          if [[ "$REBASE_MODE" == plan && -n "$REBASE_PLAN" ]]; then
+            printf '%s\n' 'A plan digest is only accepted in apply mode.' >&2
+            exit 1
+          fi
+          python3 -m venv "$RUNNER_TEMP/rebase-config"
+          "$RUNNER_TEMP/rebase-config/bin/pip" install pyyaml
+          matrix=$("$RUNNER_TEMP/rebase-config/bin/python" tools/rebase.py matrix --repo "$REBASE_REPO")
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+
+  rebase:
+    needs: configure
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.configure.outputs.matrix) }}
+    concurrency:
+      group: rebase-${{ matrix.fork }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Rebase selected fork
+        env:
+          REBASE_PAT: ${{ secrets[matrix.secret_name] }}
+          SECRET_NAME: ${{ matrix.secret_name }}
+          REBASE_FORK: ${{ matrix.fork }}
+          REBASE_FORK_BRANCH: ${{ matrix.fork_branch }}
+          REBASE_UPSTREAM: ${{ matrix.upstream }}
+          REBASE_UPSTREAM_BRANCH: ${{ matrix.upstream_branch }}
+          REBASE_MODE: ${{ inputs.mode }}
+          REBASE_PLAN: ${{ inputs.plan }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$REBASE_PAT" ]]; then
+            printf 'Missing Actions secret %s\n' "$SECRET_NAME" >&2
+            exit 1
+          fi
+          python3 tools/rebase.py rebase \
+            --fork "$REBASE_FORK" --fork-branch "$REBASE_FORK_BRANCH" \
+            --upstream "$REBASE_UPSTREAM" --upstream-branch "$REBASE_UPSTREAM_BRANCH" \
+            --mode "$REBASE_MODE" --plan "$REBASE_PLAN"

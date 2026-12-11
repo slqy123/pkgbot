@@ -6,6 +6,9 @@ on:
       - 'packages/**'
       - 'pkgbot/**'
       - 'tests/**'
+      - 'rebase.yaml'
+      - 'tools/rebase.py'
+      - '.github/workflows/rebase.yml'
       - '.github/workflows/check.yml'
 
 permissions:
