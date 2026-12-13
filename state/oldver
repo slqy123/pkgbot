@@ -43,12 +43,12 @@
       "revision": "a6f41440505eb5c41ae3acbfdd9c489e822bfa33"
     },
     "ptcpdump-git": {
-      "version": "20c3f72f7eb9162f86d7fbf4adb3744024011a1b",
-      "revision": "20c3f72f7eb9162f86d7fbf4adb3744024011a1b"
+      "version": "536a3a286dbe7d72f7f558e040e2166bf2d5106b",
+      "revision": "536a3a286dbe7d72f7f558e040e2166bf2d5106b"
     },
     "waybar-git": {
-      "version": "e3676d91aba34ba32cfc8123dc977ddeb90fbd3e",
-      "revision": "e3676d91aba34ba32cfc8123dc977ddeb90fbd3e"
+      "version": "dc9cb79cefdaf7f5c50ae7624ce8aaefbce2d2df",
+      "revision": "dc9cb79cefdaf7f5c50ae7624ce8aaefbce2d2df"
     }
   }
 }
