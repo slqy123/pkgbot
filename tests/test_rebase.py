@@ -57,56 +57,25 @@ class RebaseTests(unittest.TestCase):
     with self.assertRaisesRegex(rebase.RebaseError, 'not configured'):
       rebase.load_targets(config, 'other/Unknown')
 
-  def test_weekly_rebase_requires_explicit_opt_in(self):
+  def test_all_forks_are_selected_by_default(self):
     config = self.root / 'rebase.yaml'
-    config.write_text('forks:\n  - repo: a/Manual\n  - repo: b/Auto\n    weekly: true\n')
-    self.assertEqual(len(rebase.load_targets(config, '')), 2)
-    self.assertEqual(rebase.load_targets(config, '', weekly=True),
-                     [{'fork': 'b/Auto', 'secret_name': 'REBASE_PAT_B'}])
-    config.write_text('forks:\n  - repo: a/Manual\n    weekly: false\n')
-    self.assertEqual(rebase.load_targets(config, '', weekly=True), [])
-    config.write_text('forks:\n  - repo: a/Manual\n    weekly: "false"\n')
-    with self.assertRaisesRegex(rebase.RebaseError, 'boolean'):
-      rebase.load_targets(config, '', weekly=True)
+    config.write_text('forks:\n  - repo: a/One\n  - repo: b/Two\n')
+    self.assertEqual([row['fork'] for row in rebase.load_targets(config, '')], ['a/One', 'b/Two'])
+    config.write_text('forks:\n  - repo: a/One\n    weekly: false\n')
+    with self.assertRaisesRegex(rebase.RebaseError, 'fork entry'):
+      rebase.load_targets(config, '')
 
-  def test_preview_is_reproducible_and_preserves_the_patch(self):
-    fork, upstream = self.histories()
-    preview = rebase.plan_rebase(self.git, self.target, fork, upstream)
-    repeated = rebase.plan_rebase(self.git, self.target, fork, upstream)
-    self.assertEqual(preview, repeated)
-    self.assertEqual(preview.digest(), repeated.digest())
-    self.assertTrue(self.git.ancestor(upstream, preview.candidate))
-    self.assertEqual(self.git.output('show', f'{preview.candidate}:fork-patch'), 'fork')
-    self.assertEqual(self.git.output('show', '-s', '--format=%an', preview.candidate), 'Original Author')
-    self.assertIn('fork-patch', rebase.patch_diff(self.git, preview))
-    current = rebase.plan_rebase(self.git, self.target, preview.candidate, upstream)
-    self.assertEqual(current.fork_head, current.candidate)
+  def test_missing_token_fails_before_fetch(self):
+    with patch.dict(os.environ, REBASE_PAT=''), self.assertRaisesRegex(rebase.RebaseError, 'REBASE_PAT'):
+      rebase.rebase(argparse.Namespace())
 
-  def test_a_conflict_stops_the_preview(self):
+  def test_a_conflict_stops_the_rebase(self):
     fork, upstream = self.histories(conflict=True)
     with self.assertRaisesRegex(rebase.RebaseError, 'rebase'):
-      rebase.plan_rebase(self.git, self.target, fork, upstream)
+      rebase.rebase_fork(self.git, self.target, fork, upstream)
 
-  def test_weekly_run_pushes_without_manual_review(self):
+  def test_rebase_pushes_and_skips_current_fork(self):
     fork, upstream = self.histories()
-    args = argparse.Namespace(mode='weekly', plan='', fork=self.target.fork, fork_branch='',
-                              upstream='', upstream_branch='')
-    with patch.dict(os.environ, REBASE_PAT='test'), \
-         patch.object(rebase, 'resolve_target', return_value=self.target), \
-         patch.object(rebase.Git, 'fetch', side_effect=[fork, upstream]), \
-         patch.object(rebase, 'Git', return_value=self.git), \
-         patch.object(rebase, 'push_with_lease', return_value=True) as push, \
-         patch.object(rebase, 'write_summary') as summary:
-      rebase.rebase(args)
-    push.assert_called_once()
-    plan = push.call_args.args[1]
-    self.assertTrue(self.git.ancestor(upstream, plan.candidate))
-    self.assertEqual(self.git.output('show', f'{plan.candidate}:fork-patch'), 'fork')
-    self.assertTrue(summary.call_args.args[1])
-
-  def test_review_and_lease_protect_the_fork(self):
-    fork, upstream = self.histories()
-    preview = rebase.plan_rebase(self.git, self.target, fork, upstream)
     fork_repo = self.root / 'fork.git'
     upstream_repo = self.root / 'upstream.git'
     self.git.run('init', '--bare', str(fork_repo))
@@ -114,22 +83,38 @@ class RebaseTests(unittest.TestCase):
     self.git.run('push', str(fork_repo), f'{fork}:refs/heads/master')
     self.git.run('push', str(upstream_repo), f'{upstream}:refs/heads/main')
 
-    original = self.git.run
+    original = rebase.Git.run
     remotes = {
       'https://github.com/test/Fork.git': str(fork_repo),
       'https://github.com/upstream/Original.git': str(upstream_repo),
     }
 
-    def local_remotes(*args, **kwargs):
-      return original(*(remotes.get(arg, arg) for arg in args), **kwargs)
+    def local_remotes(git, *args, **kwargs):
+      return original(git, *(remotes.get(arg, arg) for arg in args), **kwargs)
 
-    with patch.object(self.git, 'run', side_effect=local_remotes):
-      with self.assertRaisesRegex(rebase.RebaseError, 'reviewed plan'):
-        rebase.push_plan(self.git, preview, '0' * 64)
-      self.assertTrue(rebase.push_plan(self.git, preview, preview.digest()))
-      self.assertEqual(rebase.Git(fork_repo).output('rev-parse', 'refs/heads/master'), preview.candidate)
-      competing_head = self.commit('concurrent-change', 'new commit\n')
-      self.git.run('push', str(fork_repo), f'{competing_head}:refs/heads/master')
+    args = argparse.Namespace(fork=self.target.fork, fork_branch='', upstream='', upstream_branch='')
+    remote = rebase.Git(fork_repo)
+    with patch.dict(os.environ, REBASE_PAT='test'), \
+         patch.object(rebase, 'resolve_target', return_value=self.target), \
+         patch.object(rebase.Git, 'run', local_remotes), \
+         patch.object(rebase, 'write_summary') as summary:
+      rebase.rebase(args)
+      result, pushed, diff = summary.call_args.args
+      self.assertTrue(pushed)
+      self.assertIn('fork-patch', diff)
+      self.assertEqual(remote.output('rev-parse', 'refs/heads/master'), result.candidate)
+      self.assertTrue(remote.ancestor(upstream, result.candidate))
+      self.assertEqual(remote.output('show', f'{result.candidate}:fork-patch'), 'fork')
+      self.assertEqual(remote.output('show', '-s', '--format=%an', result.candidate), 'Original Author')
+
+      rebase.rebase(args)
+      self.assertFalse(summary.call_args.args[1])
+      self.assertEqual(remote.output('rev-parse', 'refs/heads/master'), result.candidate)
+
+      remote.run('update-ref', 'refs/heads/master', upstream)
       with self.assertRaisesRegex(rebase.RebaseError, 'stale info'):
-        rebase.push_plan(self.git, preview, preview.digest())
-      self.assertEqual(rebase.Git(fork_repo).output('rev-parse', 'refs/heads/master'), competing_head)
+        rebase.push_with_lease(remote, result)
+      self.assertEqual(remote.output('rev-parse', 'refs/heads/master'), upstream)
+      rebase.Git(upstream_repo).run('update-ref', 'refs/heads/main', result.base)
+      with self.assertRaisesRegex(rebase.RebaseError, 'upstream branch moved'):
+        rebase.push_with_lease(remote, result)

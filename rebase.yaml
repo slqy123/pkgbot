@@ -2,4 +2,3 @@ forks:
   - repo: sitiyou/helix
   - repo: slqy123/MPD
   - repo: slqy123/fcitx5-rime
-    weekly: true

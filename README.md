@@ -99,10 +99,9 @@ List the forks you want to rebase in [rebase.yaml](rebase.yaml). The workflow
 uses each fork's GitHub parent and the two repositories' default branches.
 Use `upstream`, `upstream_branch` or `fork_branch` to override those settings.
 
-Set `weekly: true` on a fork to rebase and push it automatically every Sunday
-at 00:00 UTC. Scheduled runs skip manual review and use the same upstream
-check and explicit push lease as manual runs. Forks without this setting
-remain manual. A failed rebase leaves the remote branch unchanged.
+Every Sunday at 00:00 UTC, **Rebase** rebases and pushes every configured
+fork. Running it manually from the Actions tab does the same. Set `repo` to
+one configured `owner/repo` to update only that fork.
 
 Create a repository secret named `REBASE_PAT_<OWNER>` for each fork owner.
 Uppercase the owner and replace hyphens with underscores. For example,
@@ -111,16 +110,10 @@ it should update. Rewriting a fork branch requires Contents write permission
 and follows the target repository's branch rules. Changes to workflow files
 may also require Workflows write permission.
 
-Run **Rebase** in the Actions tab with mode `plan` to preview changes to every
-configured fork or one selected `repo`. The summary includes both branch
-heads, the candidate commit, any patch differences, and a plan digest.
-
-To publish a reviewed candidate, run the same workflow with mode `apply`, the
-target `repo`, and the summary's `plan` digest. The workflow recomputes the
-candidate and checks it against the reviewed plan. An explicit push lease
-protects the fork branch if it moves in the meantime. A conflict, a patch that
-becomes empty, or fork-only merge commits require manual review. Replayed
-commits are unsigned.
+The workflow skips up-to-date forks. It checks the upstream head before
+pushing and uses an explicit push lease to protect concurrent fork changes.
+Conflicts, patches that become empty and fork-only merge commits stop the
+affected job. Other forks continue independently. Replayed commits are unsigned.
 
 ## GPG signing key
 

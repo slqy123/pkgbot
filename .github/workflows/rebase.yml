@@ -5,17 +5,8 @@ on:
     - cron: '0 0 * * 0'
   workflow_dispatch:
     inputs:
-      mode:
-        description: Preview changes or apply a reviewed plan
-        type: choice
-        options: [plan, apply]
-        default: plan
       repo:
-        description: Filter to one configured owner/repo. Empty previews all forks
-        type: string
-        default: ''
-      plan:
-        description: Reviewed plan digest. Required to apply
+        description: Rebase and push one configured owner/repo. Leave empty to update all forks
         type: string
         default: ''
 
@@ -34,34 +25,16 @@ jobs:
       - name: Resolve configured forks
         id: targets
         env:
-          REBASE_MODE: ${{ inputs.mode }}
           REBASE_REPO: ${{ inputs.repo }}
-          PLAN_DIGEST: ${{ inputs.plan }}
         run: |
           set -euo pipefail
-          selection=(--repo "$REBASE_REPO")
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            selection=(--weekly)
-          elif [[ "$REBASE_MODE" != plan && "$REBASE_MODE" != apply ]]; then
-            echo 'Manual runs require plan or apply mode.' >&2
-            exit 1
-          fi
-          if [[ "$REBASE_MODE" == apply && ( -z "$REBASE_REPO" || -z "$PLAN_DIGEST" ) ]]; then
-            printf '%s\n' 'Apply requires one configured repo and its reviewed plan digest.' >&2
-            exit 1
-          fi
-          if [[ "$REBASE_MODE" == plan && -n "$PLAN_DIGEST" ]]; then
-            printf '%s\n' 'A plan digest is only accepted in apply mode.' >&2
-            exit 1
-          fi
           python3 -m venv "$RUNNER_TEMP/rebase-config"
           "$RUNNER_TEMP/rebase-config/bin/pip" install pyyaml
-          matrix=$("$RUNNER_TEMP/rebase-config/bin/python" tools/rebase.py matrix "${selection[@]}")
+          matrix=$("$RUNNER_TEMP/rebase-config/bin/python" tools/rebase.py matrix --repo "$REBASE_REPO")
           printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
 
   rebase:
     needs: configure
-    if: ${{ fromJSON(needs.configure.outputs.matrix).include[0] != null }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -81,18 +54,12 @@ jobs:
           REBASE_FORK_BRANCH: ${{ matrix.fork_branch }}
           REBASE_UPSTREAM: ${{ matrix.upstream }}
           REBASE_UPSTREAM_BRANCH: ${{ matrix.upstream_branch }}
-          REBASE_MODE: ${{ inputs.mode }}
-          PLAN_DIGEST: ${{ inputs.plan }}
         run: |
           set -euo pipefail
           if [[ -z "$REBASE_PAT" ]]; then
             printf 'Missing Actions secret %s\n' "$SECRET_NAME" >&2
             exit 1
           fi
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            REBASE_MODE=weekly
-          fi
           python3 tools/rebase.py rebase \
             --fork "$REBASE_FORK" --fork-branch "$REBASE_FORK_BRANCH" \
-            --upstream "$REBASE_UPSTREAM" --upstream-branch "$REBASE_UPSTREAM_BRANCH" \
-            --mode "$REBASE_MODE" --plan "$PLAN_DIGEST"
+            --upstream "$REBASE_UPSTREAM" --upstream-branch "$REBASE_UPSTREAM_BRANCH"

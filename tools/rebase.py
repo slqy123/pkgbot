@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -30,7 +29,7 @@ def secret_name(fork: str) -> str:
   return 'REBASE_PAT_' + fork.split('/')[0].upper().replace('-', '_')
 
 
-def load_targets(path: Path, selected: str, *, weekly: bool = False) -> list[dict[str, str]]:
+def load_targets(path: Path, selected: str) -> list[dict[str, str]]:
   import yaml
 
   config = yaml.safe_load(path.read_text())
@@ -40,8 +39,8 @@ def load_targets(path: Path, selected: str, *, weekly: bool = False) -> list[dic
   seen = set()
   owners = {}
   for entry in config['forks']:
-    if not isinstance(entry, dict) or entry.keys() - {'repo', 'upstream', 'fork_branch', 'upstream_branch', 'weekly'}:
-      raise RebaseError('a fork entry accepts repo, upstream, fork_branch, upstream_branch and weekly')
+    if not isinstance(entry, dict) or entry.keys() - {'repo', 'upstream', 'fork_branch', 'upstream_branch'}:
+      raise RebaseError('a fork entry accepts repo, upstream, fork_branch and upstream_branch')
     fork = repository(entry.get('repo'))
     if fork.casefold() in seen:
       raise RebaseError(f'duplicate fork configuration for {fork}')
@@ -55,13 +54,9 @@ def load_targets(path: Path, selected: str, *, weekly: bool = False) -> list[dic
     for key in ('upstream', 'fork_branch', 'upstream_branch'):
       if key in entry:
         target[key] = repository(entry[key]) if key == 'upstream' else branch(entry[key])
-    if not isinstance(entry.get('weekly', False), bool):
-      raise RebaseError(f'weekly must be a boolean for {fork}')
-    if weekly and not entry.get('weekly'):
-      continue
     if not selected or fork.casefold() == selected.casefold():
       targets.append(target)
-  if not targets and not weekly:
+  if not targets:
     raise RebaseError(f'fork {selected!r} is not configured' if selected else 'no GitHub forks configured')
   return targets
 
@@ -163,20 +158,17 @@ class Git:
 
 
 @dataclass(frozen=True)
-class Plan:
+class RebaseResult:
   target: Target
   fork_head: str
   upstream_head: str
   base: str
   candidate: str
 
-  def digest(self) -> str:
-    return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
 
-
-def plan_rebase(git: Git, target: Target, fork_head: str, upstream_head: str) -> Plan:
+def rebase_fork(git: Git, target: Target, fork_head: str, upstream_head: str) -> RebaseResult:
   if git.ancestor(upstream_head, fork_head):
-    return Plan(target, fork_head, upstream_head, upstream_head, fork_head)
+    return RebaseResult(target, fork_head, upstream_head, upstream_head, fork_head)
 
   bases = git.run('merge-base', '--all', fork_head, upstream_head, allow=(0, 1)).stdout.splitlines()
   if len(bases) != 1:
@@ -186,15 +178,12 @@ def plan_rebase(git: Git, target: Target, fork_head: str, upstream_head: str) ->
     raise RebaseError('fork-only history contains merge commits; review the patch series manually')
 
   git.run('switch', '--detach', fork_head)
-  # A stable committer date lets apply reproduce the exact reviewed commits.
-  dates = [int(git.output('show', '-s', '--format=%ct', head)) for head in (fork_head, upstream_head)]
   git.run(
     'rebase', '--no-gpg-sign', '--reapply-cherry-picks', '--empty=stop',
     '--onto', upstream_head, base,
     env={
       'GIT_COMMITTER_NAME': 'pkgbot rebase',
       'GIT_COMMITTER_EMAIL': '41898282+github-actions[bot]@users.noreply.github.com',
-      'GIT_COMMITTER_DATE': f'@{max(dates) + 1} +0000',
     },
   )
   candidate = git.output('rev-parse', 'HEAD')
@@ -202,44 +191,38 @@ def plan_rebase(git: Git, target: Target, fork_head: str, upstream_head: str) ->
   after = git.output('rev-list', '--count', f'{upstream_head}..{candidate}')
   if before != after or not git.ancestor(upstream_head, candidate):
     raise RebaseError('rebased patch series did not preserve its commit count and upstream base')
-  return Plan(target, fork_head, upstream_head, base, candidate)
+  return RebaseResult(target, fork_head, upstream_head, base, candidate)
 
 
-def push_plan(git: Git, plan: Plan, reviewed: str) -> bool:
-  if reviewed != plan.digest():
-    raise RebaseError('the reviewed plan no longer matches the branches or candidate; generate a new preview')
-  return push_with_lease(git, plan)
-
-
-def push_with_lease(git: Git, plan: Plan) -> bool:
-  if plan.candidate == plan.fork_head:
+def push_with_lease(git: Git, result: RebaseResult) -> bool:
+  if result.candidate == result.fork_head:
     return False
-  target = plan.target
+  target = result.target
   upstream_ref = f'refs/heads/{target.upstream_branch}'
   observed = git.output('ls-remote', '--refs', '--', f'https://github.com/{target.upstream}.git', upstream_ref)
-  if observed != f'{plan.upstream_head}\t{upstream_ref}':
-    raise RebaseError('the upstream branch moved after the preview; generate a new preview')
+  if observed != f'{result.upstream_head}\t{upstream_ref}':
+    raise RebaseError('the upstream branch moved during rebase')
   fork_ref = f'refs/heads/{target.fork_branch}'
-  git.run('push', f'--force-with-lease={fork_ref}:{plan.fork_head}', '--',
-          f'https://github.com/{target.fork}.git', f'{plan.candidate}:{fork_ref}')
+  git.run('push', f'--force-with-lease={fork_ref}:{result.fork_head}', '--',
+          f'https://github.com/{target.fork}.git', f'{result.candidate}:{fork_ref}')
   return True
 
 
-def patch_diff(git: Git, plan: Plan) -> str:
-  if plan.candidate == plan.fork_head or plan.base == plan.fork_head:
+def patch_diff(git: Git, result: RebaseResult) -> str:
+  if result.candidate == result.fork_head or result.base == result.fork_head:
     return ''
-  return git.output('range-diff', '--no-color', f'{plan.base}..{plan.fork_head}',
-                    f'{plan.upstream_head}..{plan.candidate}')
+  return git.output('range-diff', '--no-color', f'{result.base}..{result.fork_head}',
+                    f'{result.upstream_head}..{result.candidate}')
 
 
-def write_summary(plan: Plan, pushed: bool, diff: str) -> None:
-  target = plan.target
-  status = 'Pushed' if pushed else 'Already current' if plan.candidate == plan.fork_head else 'Ready to review'
+def write_summary(result: RebaseResult, pushed: bool, diff: str) -> None:
+  target = result.target
+  status = 'Pushed' if pushed else 'Already current'
   summary = [
     f'### {target.fork} · {status}', '',
-    f'- Fork branch: `{target.fork_branch}` at `{plan.fork_head}`',
-    f'- Upstream: `{target.upstream}:{target.upstream_branch}` at `{plan.upstream_head}`',
-    f'- Candidate: `{plan.candidate}`', f'- Plan: `{plan.digest()}`',
+    f'- Fork branch: `{target.fork_branch}` at `{result.fork_head}`',
+    f'- Upstream: `{target.upstream}:{target.upstream_branch}` at `{result.upstream_head}`',
+    f'- Result: `{result.candidate}`',
   ]
   if diff:
     backticks = max((len(run) for run in re.findall(r'`+', diff)), default=0)
@@ -250,21 +233,15 @@ def write_summary(plan: Plan, pushed: bool, diff: str) -> None:
   if destination:
     with Path(destination).open('a') as out:
       out.write('\n'.join(summary) + '\n')
-    print(f'{target.fork}: {status}. Plan {plan.digest()}')
+    print(f'{target.fork}: {status}')
   else:
     print('\n'.join(summary))
 
 
 def rebase(args: argparse.Namespace) -> None:
   token = os.environ.get('REBASE_PAT', '')
-  if args.mode == 'apply':
-    if not re.fullmatch(r'[a-f0-9]{64}', args.plan):
-      raise RebaseError('apply requires the plan digest from a successful preview')
-  elif args.plan:
-    raise RebaseError('a plan digest is only accepted in apply mode')
-
-  if args.mode != 'plan' and not token:
-    raise RebaseError(f'{args.mode} requires a PAT in REBASE_PAT')
+  if not token:
+    raise RebaseError('rebase requires a PAT in REBASE_PAT')
 
   target = resolve_target(args.fork, args.fork_branch, args.upstream, args.upstream_branch, token)
   with tempfile.TemporaryDirectory(prefix='pkgbot-rebase-') as path:
@@ -274,35 +251,28 @@ def rebase(args: argparse.Namespace) -> None:
     git.run('init', '--template=')
     fork_head = git.fetch('fork', target.fork, f'refs/heads/{target.fork_branch}')
     upstream_head = git.fetch('upstream', target.upstream, f'refs/heads/{target.upstream_branch}')
-    plan = plan_rebase(git, target, fork_head, upstream_head)
-    diff = patch_diff(git, plan)
-    pushed = False
-    if args.mode == 'apply':
-      pushed = push_plan(git, plan, args.plan)
-    elif args.mode == 'weekly':
-      pushed = push_with_lease(git, plan)
-    write_summary(plan, pushed, diff)
+    result = rebase_fork(git, target, fork_head, upstream_head)
+    diff = patch_diff(git, result)
+    pushed = push_with_lease(git, result)
+    write_summary(result, pushed, diff)
 
 
 def main() -> None:
-  parser = argparse.ArgumentParser(description='Preview or apply a GitHub fork rebase')
+  parser = argparse.ArgumentParser(description='Rebase and push a GitHub fork')
   commands = parser.add_subparsers(dest='command', required=True)
   matrix = commands.add_parser('matrix', help='read the configured forks for Actions')
   matrix.add_argument('--config', type=Path, default=Path('rebase.yaml'))
   matrix.add_argument('--repo', default='')
-  matrix.add_argument('--weekly', action='store_true', help='only include opted-in forks')
-  sync = commands.add_parser('rebase', help='preview or apply a rebase')
+  sync = commands.add_parser('rebase', help='rebase and push a fork')
   sync.add_argument('--fork', required=True)
   sync.add_argument('--fork-branch', default='')
   sync.add_argument('--upstream', default='')
   sync.add_argument('--upstream-branch', default='')
-  sync.add_argument('--mode', choices=('plan', 'apply', 'weekly'), default='plan')
-  sync.add_argument('--plan', default='')
   args = parser.parse_args()
 
   try:
     if args.command == 'matrix':
-      print(json.dumps({'include': load_targets(args.config, args.repo, weekly=args.weekly)}, separators=(',', ':')))
+      print(json.dumps({'include': load_targets(args.config, args.repo)}, separators=(',', ':')))
     else:
       rebase(args)
   except (OSError, RebaseError, ValueError, subprocess.TimeoutExpired) as error:
