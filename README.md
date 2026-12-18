@@ -99,6 +99,11 @@ List the forks you want to rebase in [rebase.yaml](rebase.yaml). The workflow
 uses each fork's GitHub parent and the two repositories' default branches.
 Use `upstream`, `upstream_branch` or `fork_branch` to override those settings.
 
+Set `weekly: true` on a fork to rebase and push it automatically every Sunday
+at 00:00 UTC. Scheduled runs skip manual review and use the same upstream
+check and explicit push lease as manual runs. Forks without this setting
+remain manual. A failed rebase leaves the remote branch unchanged.
+
 Create a repository secret named `REBASE_PAT_<OWNER>` for each fork owner.
 Uppercase the owner and replace hyphens with underscores. For example,
 `sitiyou/helix` uses `REBASE_PAT_SITIYOU`. Scope the PAT to the repositories

@@ -30,7 +30,7 @@ def secret_name(fork: str) -> str:
   return 'REBASE_PAT_' + fork.split('/')[0].upper().replace('-', '_')
 
 
-def load_targets(path: Path, selected: str) -> list[dict[str, str]]:
+def load_targets(path: Path, selected: str, *, weekly: bool = False) -> list[dict[str, str]]:
   import yaml
 
   config = yaml.safe_load(path.read_text())
@@ -40,8 +40,8 @@ def load_targets(path: Path, selected: str) -> list[dict[str, str]]:
   seen = set()
   owners = {}
   for entry in config['forks']:
-    if not isinstance(entry, dict) or entry.keys() - {'repo', 'upstream', 'fork_branch', 'upstream_branch'}:
-      raise RebaseError('a fork entry accepts repo, upstream, fork_branch and upstream_branch')
+    if not isinstance(entry, dict) or entry.keys() - {'repo', 'upstream', 'fork_branch', 'upstream_branch', 'weekly'}:
+      raise RebaseError('a fork entry accepts repo, upstream, fork_branch, upstream_branch and weekly')
     fork = repository(entry.get('repo'))
     if fork.casefold() in seen:
       raise RebaseError(f'duplicate fork configuration for {fork}')
@@ -55,9 +55,13 @@ def load_targets(path: Path, selected: str) -> list[dict[str, str]]:
     for key in ('upstream', 'fork_branch', 'upstream_branch'):
       if key in entry:
         target[key] = repository(entry[key]) if key == 'upstream' else branch(entry[key])
+    if not isinstance(entry.get('weekly', False), bool):
+      raise RebaseError(f'weekly must be a boolean for {fork}')
+    if weekly and not entry.get('weekly'):
+      continue
     if not selected or fork.casefold() == selected.casefold():
       targets.append(target)
-  if not targets:
+  if not targets and not weekly:
     raise RebaseError(f'fork {selected!r} is not configured' if selected else 'no GitHub forks configured')
   return targets
 
@@ -204,6 +208,10 @@ def plan_rebase(git: Git, target: Target, fork_head: str, upstream_head: str) ->
 def push_plan(git: Git, plan: Plan, reviewed: str) -> bool:
   if reviewed != plan.digest():
     raise RebaseError('the reviewed plan no longer matches the branches or candidate; generate a new preview')
+  return push_with_lease(git, plan)
+
+
+def push_with_lease(git: Git, plan: Plan) -> bool:
   if plan.candidate == plan.fork_head:
     return False
   target = plan.target
@@ -252,10 +260,11 @@ def rebase(args: argparse.Namespace) -> None:
   if args.mode == 'apply':
     if not re.fullmatch(r'[a-f0-9]{64}', args.plan):
       raise RebaseError('apply requires the plan digest from a successful preview')
-    if not token:
-      raise RebaseError('apply requires a PAT in REBASE_PAT')
   elif args.plan:
     raise RebaseError('a plan digest is only accepted in apply mode')
+
+  if args.mode != 'plan' and not token:
+    raise RebaseError(f'{args.mode} requires a PAT in REBASE_PAT')
 
   target = resolve_target(args.fork, args.fork_branch, args.upstream, args.upstream_branch, token)
   with tempfile.TemporaryDirectory(prefix='pkgbot-rebase-') as path:
@@ -267,7 +276,11 @@ def rebase(args: argparse.Namespace) -> None:
     upstream_head = git.fetch('upstream', target.upstream, f'refs/heads/{target.upstream_branch}')
     plan = plan_rebase(git, target, fork_head, upstream_head)
     diff = patch_diff(git, plan)
-    pushed = push_plan(git, plan, args.plan) if args.mode == 'apply' else False
+    pushed = False
+    if args.mode == 'apply':
+      pushed = push_plan(git, plan, args.plan)
+    elif args.mode == 'weekly':
+      pushed = push_with_lease(git, plan)
     write_summary(plan, pushed, diff)
 
 
@@ -277,18 +290,19 @@ def main() -> None:
   matrix = commands.add_parser('matrix', help='read the configured forks for Actions')
   matrix.add_argument('--config', type=Path, default=Path('rebase.yaml'))
   matrix.add_argument('--repo', default='')
+  matrix.add_argument('--weekly', action='store_true', help='only include opted-in forks')
   sync = commands.add_parser('rebase', help='preview or apply a rebase')
   sync.add_argument('--fork', required=True)
   sync.add_argument('--fork-branch', default='')
   sync.add_argument('--upstream', default='')
   sync.add_argument('--upstream-branch', default='')
-  sync.add_argument('--mode', choices=('plan', 'apply'), default='plan')
+  sync.add_argument('--mode', choices=('plan', 'apply', 'weekly'), default='plan')
   sync.add_argument('--plan', default='')
   args = parser.parse_args()
 
   try:
     if args.command == 'matrix':
-      print(json.dumps({'include': load_targets(args.config, args.repo)}, separators=(',', ':')))
+      print(json.dumps({'include': load_targets(args.config, args.repo, weekly=args.weekly)}, separators=(',', ':')))
     else:
       rebase(args)
   except (OSError, RebaseError, ValueError, subprocess.TimeoutExpired) as error:

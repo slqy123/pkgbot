@@ -1,3 +1,5 @@
+import argparse
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,6 +57,18 @@ class RebaseTests(unittest.TestCase):
     with self.assertRaisesRegex(rebase.RebaseError, 'not configured'):
       rebase.load_targets(config, 'other/Unknown')
 
+  def test_weekly_rebase_requires_explicit_opt_in(self):
+    config = self.root / 'rebase.yaml'
+    config.write_text('forks:\n  - repo: a/Manual\n  - repo: b/Auto\n    weekly: true\n')
+    self.assertEqual(len(rebase.load_targets(config, '')), 2)
+    self.assertEqual(rebase.load_targets(config, '', weekly=True),
+                     [{'fork': 'b/Auto', 'secret_name': 'REBASE_PAT_B'}])
+    config.write_text('forks:\n  - repo: a/Manual\n    weekly: false\n')
+    self.assertEqual(rebase.load_targets(config, '', weekly=True), [])
+    config.write_text('forks:\n  - repo: a/Manual\n    weekly: "false"\n')
+    with self.assertRaisesRegex(rebase.RebaseError, 'boolean'):
+      rebase.load_targets(config, '', weekly=True)
+
   def test_preview_is_reproducible_and_preserves_the_patch(self):
     fork, upstream = self.histories()
     preview = rebase.plan_rebase(self.git, self.target, fork, upstream)
@@ -72,6 +86,23 @@ class RebaseTests(unittest.TestCase):
     fork, upstream = self.histories(conflict=True)
     with self.assertRaisesRegex(rebase.RebaseError, 'rebase'):
       rebase.plan_rebase(self.git, self.target, fork, upstream)
+
+  def test_weekly_run_pushes_without_manual_review(self):
+    fork, upstream = self.histories()
+    args = argparse.Namespace(mode='weekly', plan='', fork=self.target.fork, fork_branch='',
+                              upstream='', upstream_branch='')
+    with patch.dict(os.environ, REBASE_PAT='test'), \
+         patch.object(rebase, 'resolve_target', return_value=self.target), \
+         patch.object(rebase.Git, 'fetch', side_effect=[fork, upstream]), \
+         patch.object(rebase, 'Git', return_value=self.git), \
+         patch.object(rebase, 'push_with_lease', return_value=True) as push, \
+         patch.object(rebase, 'write_summary') as summary:
+      rebase.rebase(args)
+    push.assert_called_once()
+    plan = push.call_args.args[1]
+    self.assertTrue(self.git.ancestor(upstream, plan.candidate))
+    self.assertEqual(self.git.output('show', f'{plan.candidate}:fork-patch'), 'fork')
+    self.assertTrue(summary.call_args.args[1])
 
   def test_review_and_lease_protect_the_fork(self):
     fork, upstream = self.histories()
