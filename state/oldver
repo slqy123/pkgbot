@@ -35,16 +35,16 @@
       "revision": "5b4f1aa7a1613cb500349e86708c9672b5731401"
     },
     "mpd-git": {
-      "version": "1c577b96742f53ac690417a14160373789fd03ef",
-      "revision": "1c577b96742f53ac690417a14160373789fd03ef"
+      "version": "6382ff8726dc4beeeb4b40274d756e92bc996463",
+      "revision": "6382ff8726dc4beeeb4b40274d756e92bc996463"
     },
     "mpd-mpris-git": {
       "version": "a6f41440505eb5c41ae3acbfdd9c489e822bfa33",
       "revision": "a6f41440505eb5c41ae3acbfdd9c489e822bfa33"
     },
     "ptcpdump-git": {
-      "version": "d23a44d74ff99a1fa5d9b4fa31c41df63606972f",
-      "revision": "d23a44d74ff99a1fa5d9b4fa31c41df63606972f"
+      "version": "d63f2f0e2c438f9799ff0d3dc924a767ad47fcee",
+      "revision": "d63f2f0e2c438f9799ff0d3dc924a767ad47fcee"
     },
     "waybar-git": {
       "version": "dc9cb79cefdaf7f5c50ae7624ce8aaefbce2d2df",
