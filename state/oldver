@@ -49,6 +49,11 @@
     "waybar-git": {
       "version": "dc9cb79cefdaf7f5c50ae7624ce8aaefbce2d2df",
       "revision": "dc9cb79cefdaf7f5c50ae7624ce8aaefbce2d2df"
+    },
+    "yazi-git": {
+      "version": "2e95dc03462039c2d98aa344750ae754d56bdfbc",
+      "gitref": "refs/heads/main",
+      "revision": "2e95dc03462039c2d98aa344750ae754d56bdfbc"
     }
   }
 }
