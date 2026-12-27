@@ -1,7 +1,7 @@
 pkgbase = yazi-git
 	pkgdesc = Blazing fast terminal file manager written in Rust, based on async I/O (sitiyou fork).
 	pkgver = 26.9.1.r76.g2e95dc0
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/sitiyou/yazi
 	arch = x86_64
 	arch = aarch64

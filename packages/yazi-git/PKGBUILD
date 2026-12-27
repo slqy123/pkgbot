@@ -6,7 +6,7 @@
 pkgname=yazi-git
 _pkgname=yazi
 pkgver=26.9.1.r76.g2e95dc0
-pkgrel=1
+pkgrel=2
 pkgdesc="Blazing fast terminal file manager written in Rust, based on async I/O (sitiyou fork)."
 url="https://github.com/sitiyou/${_pkgname}"
 arch=("x86_64" "aarch64" "riscv64")
