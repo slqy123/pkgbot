@@ -20,8 +20,8 @@
       "url": "https://github.com/martinpitt/fatrace/releases/tag/0.20.0"
     },
     "fcitx5-rime-git": {
-      "version": "087eedf6fe701f13056a2a366f94c0c9f94d0f99",
-      "revision": "087eedf6fe701f13056a2a366f94c0c9f94d0f99"
+      "version": "e3d863511b22ea4334e8ad66bc4969fc3a902417",
+      "revision": "e3d863511b22ea4334e8ad66bc4969fc3a902417"
     },
     "gamescope": {
       "version": "3.16.31",
@@ -35,8 +35,8 @@
       "revision": "5b4f1aa7a1613cb500349e86708c9672b5731401"
     },
     "mpd-git": {
-      "version": "357011147f07fe396a5f7d2574637770502cb916",
-      "revision": "357011147f07fe396a5f7d2574637770502cb916"
+      "version": "5337c3d0d448f866531e49e988e0d80a53e9e8fe",
+      "revision": "5337c3d0d448f866531e49e988e0d80a53e9e8fe"
     },
     "mpd-mpris-git": {
       "version": "a6f41440505eb5c41ae3acbfdd9c489e822bfa33",
