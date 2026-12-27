@@ -1,0 +1,42 @@
+pkgbase = yazi-git
+	pkgdesc = Blazing fast terminal file manager written in Rust, based on async I/O (sitiyou fork).
+	pkgver = 26.9.1.r76.g2e95dc0
+	pkgrel = 1
+	url = https://github.com/sitiyou/yazi
+	arch = x86_64
+	arch = aarch64
+	arch = riscv64
+	license = MIT
+	makedepends = git
+	makedepends = cargo
+	makedepends = imagemagick
+	depends = glibc
+	depends = hicolor-icon-theme
+	depends = libgcc
+	depends = lua
+	depends = oniguruma
+	optdepends = ttf-font-nerd: for full display of icons
+	optdepends = ffmpeg: for video thumbnails
+	optdepends = 7zip: for archive extraction and preview
+	optdepends = jq: for JSON preview
+	optdepends = poppler: for PDF preview
+	optdepends = fd: for file searching
+	optdepends = ripgrep: for file content searching
+	optdepends = fzf: for quick file subtree navigation
+	optdepends = zoxide: for historical directories navigation
+	optdepends = resvg: for SVG preview
+	optdepends = imagemagick: for image and font preview
+	optdepends = xclip: for X11 clipboard support
+	optdepends = xsel: for X11 clipboard support
+	optdepends = wl-clipboard: for Wayland clipboard support
+	optdepends = chafa: for ASCII image preview as fallback
+	optdepends = git: for Yazi package management
+	provides = yazi
+	conflicts = yazi
+	options = !lto
+	source = git+https://github.com/sitiyou/yazi.git#branch=main
+	source = yazi-upstream::git+https://github.com/sxyazi/yazi.git#branch=main
+	sha256sums = SKIP
+	sha256sums = SKIP
+
+pkgname = yazi-git

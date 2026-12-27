@@ -1,4 +1,5 @@
 forks:
   - repo: sitiyou/helix
+  - repo: sitiyou/yazi
   - repo: slqy123/MPD
   - repo: slqy123/fcitx5-rime
